@@ -8,8 +8,8 @@ and Alt are tapped, then the keyboard shortcut is pressed. Peel must show no
 window, take no focus, and the game must receive every key, the chord too.
 Part 2, right after: a real drag from Explorer and one from the desktop open
 each of the three wheels, and the time from the tap to the wheel is measured.
-One more Explorer drag hovers a taskbar button until that window is in front and
-over the place the drag began, and must open every wheel too.
+In one more Explorer drag another window comes to the front over the place the
+drag began, and every wheel must open too.
 
 -Part game or -Part drag runs one of the two.
 #>
@@ -79,6 +79,8 @@ public static class In {
   [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc f, IntPtr l);
   [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
   [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint p);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, System.Text.StringBuilder s, int n);
+  public static string ClassOf(long h) { var s = new System.Text.StringBuilder(128); GetClassName(new IntPtr(h), s, 128); return s.ToString(); }
   /// Visible top level windows of one process.
   public static int Windows(uint pid) { int n = 0; EnumWindows((h, l) => { uint p; GetWindowThreadProcessId(h, out p); if (p == pid && IsWindowVisible(h)) n++; return true; }, IntPtr.Zero); return n; }
 }
@@ -204,34 +206,22 @@ function PlayGame($mode) {
     }
 }
 
-# Mid drag: hover the taskbar button of the cover window until Windows brings
-# it to the front, then move over it, as a person dragging to another app does.
-function HoverCoverToFront($handle, $grab) {
-    $class = New-Object System.Windows.Automation.PropertyCondition(
-        [System.Windows.Automation.AutomationElement]::ClassNameProperty, 'Shell_TrayWnd')
-    $isButton = New-Object System.Windows.Automation.PropertyCondition(
-        [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
-        [System.Windows.Automation.ControlType]::Button)
-    $tray = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst([System.Windows.Automation.TreeScope]::Children, $class)
-    $buttons = @($tray.FindAll([System.Windows.Automation.TreeScope]::Descendants, $isButton))
-    # A grouped button can carry the name of the program instead of the window.
-    $button = @($buttons | Where-Object { $_.Current.Name -like '*PeelFakeGame*' }) + @($buttons | Where-Object { $_.Current.Name -like '*PowerShell*' }) | Select-Object -First 1
-    if (-not $button) { throw 'the cover window has no taskbar button' }
-    $r = $button.Current.BoundingRectangle
-    $x = [int]($r.X + $r.Width / 2); $y = [int]($r.Y + $r.Height / 2)
-    GlideTo $x $y 12
-    for ($i = 0; $i -lt 40 -and [In]::GetForegroundWindow().ToInt64() -ne $handle; $i++) { MoveTo ($x + ($i % 2)) $y; Start-Sleep -Milliseconds 80 }
-    $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-    GlideTo ($screen.X + 700) ($screen.Y + 400) 10
+# Mid drag: another window comes to the front over the place the drag began, as
+# when a person hovers a taskbar button. The cover does it itself on F24, so the
+# test needs no taskbar and works on any monitor.
+function BringCoverToFront($handle, $grab) {
+    [PeelGuard]::Tap([byte]0x87)
+    for ($i = 0; $i -lt 40 -and [In]::GetForegroundWindow().ToInt64() -ne $handle; $i++) { Wait-Gui 50 }
+    GlideTo ($script:cursor[0] + 60) ($script:cursor[1] + 40)
     Wait-Gui 300
     $front = [In]::GetForegroundWindow().ToInt64(); $over = [PeelGuard]::RootAt($grab[0], $grab[1])
-    Check 'covered drag: another window is in front and over the grab point' (($front -eq $handle) -and ($over -eq $handle)) "cover $handle, in front $front, at the grab point $over"
+    Check 'covered drag: another window is in front and over the grab point' (($front -eq $handle) -and ($over -eq $handle)) "cover $handle, in front $front, at the grab point $over ($([In]::ClassOf($over)))"
 }
 
 # Every wheel in one drag, twice round, timed from the key press to the wheel.
 function OpenWheels($where, $item, [switch]$OnDesktop, [long]$Cover = 0) {
     StartDragFrom $item -OnDesktop:$OnDesktop
-    if ($Cover) { HoverCoverToFront $Cover $script:grab }
+    if ($Cover) { BringCoverToFront $Cover $script:grab }
     foreach ($modifier in ($modifiers + $modifiers)) {
         $seen = CountLog 'wheel shown at'
         $pressed = Get-Date
