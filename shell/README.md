@@ -299,7 +299,8 @@ handle on, the other process.
 | --- | --- |
 | File in Explorer, in front or behind another window | `CLIPBRDWNDCLASS` |
 | File on the desktop | `CLIPBRDWNDCLASS` |
-| Image dragged out of Edge | `CLIPBRDWNDCLASS` |
+| Finished download, from Edge's downloads flyout | `CLIPBRDWNDCLASS` |
+| Image dragged out of a page in Edge | `CLIPBRDWNDCLASS` |
 | Rubber band in Explorer | the list itself |
 | Text selection in Edge | the browser window |
 
