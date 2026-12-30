@@ -19,7 +19,7 @@ internal sealed class DragWatcher : IDisposable
         _state = new DragStateMachine(
             Native.GetSystemMetrics(Native.SM_CXDRAG),
             Native.GetSystemMetrics(Native.SM_CYDRAG),
-            new WindowsDragProbe());
+            WindowsDragProbe.Warmed());
         _hooks.Mouse += OnMouse;
         _hooks.Key += OnKey;
     }

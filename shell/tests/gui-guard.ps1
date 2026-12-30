@@ -129,6 +129,23 @@ public static class PeelGuard {
     public static uint LastInputTick() { var info = new LASTINPUTINFO(); info.cbSize = 8; GetLastInputInfo(ref info); return info.dwTime; }
 
     [StructLayout(LayoutKind.Sequential)] struct POINT { public int X; public int Y; }
+    [StructLayout(LayoutKind.Sequential)] struct RECT { public int L; public int T; public int R; public int B; }
+    [StructLayout(LayoutKind.Sequential)] struct MONITORINFO { public int Size; public RECT Monitor; public RECT Work; public int Flags; }
+    [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RECT r);
+    [DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr h, uint f);
+    [DllImport("user32.dll")] static extern bool GetMonitorInfo(IntPtr m, ref MONITORINFO i);
+    /// <summary>
+    /// The class of a window in front that covers its whole monitor (a game, a
+    /// film), or "". Explorer and the desktop do not count.
+    /// </summary>
+    public static string FullScreen() {
+        var h = GetForegroundWindow();
+        var name = Class(h);
+        if (h == IntPtr.Zero || name == "Progman" || name == "WorkerW" || name == "CabinetWClass") return "";
+        RECT r; var m = new MONITORINFO(); m.Size = Marshal.SizeOf(typeof(MONITORINFO));
+        if (!GetWindowRect(h, out r) || !GetMonitorInfo(MonitorFromWindow(h, 2), ref m)) return "";
+        return r.L <= m.Monitor.L && r.T <= m.Monitor.T && r.R >= m.Monitor.R && r.B >= m.Monitor.B ? (name == "" ? "unknown" : name) : "";
+    }
     [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(POINT p);
     [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h, uint f);
     /// <summary>The top level window under a screen point.</summary>
@@ -449,7 +466,8 @@ $script:InstalledPeel = Join-Path $env:LOCALAPPDATA 'Peel\app\Peel.exe'
 
 function Write-GuiGuardLog($message) { & $script:GuiGuardLog $message }
 
-# Waits until nobody has touched George for $Seconds (0 skips the wait, for a
+# Waits until nobody has touched George for $Seconds and no full screen program
+# is in front (a film is watched with idle hands) (0 skips the wait, for a
 # driver nested in another that already waited), or throws a 'user busy' abort
 # after $Timeout seconds.
 function Wait-UserIdle([int]$Seconds, [int]$Timeout) {
@@ -458,13 +476,13 @@ function Wait-UserIdle([int]$Seconds, [int]$Timeout) {
     $deadline = $started.AddSeconds($Timeout)
     Write-GuiGuardLog ("waiting for $Seconds s of user idle (idle now {0:0} s)" -f ([PeelGuard]::IdleMs() / 1000))
     $beat = $started
-    while ([PeelGuard]::IdleMs() -lt ($Seconds * 1000)) {
+    while ([PeelGuard]::IdleMs() -lt ($Seconds * 1000) -or [PeelGuard]::FullScreen()) {
         if ((Get-Date) -gt $deadline) {
-            throw "PEEL_ABORT user busy: no $Seconds s of user idle within $Timeout s, so nothing was driven"
+            throw "PEEL_ABORT user busy: no $Seconds s of user idle with no full screen program in front within $Timeout s, so nothing was driven"
         }
         if (((Get-Date) - $beat).TotalSeconds -ge 60) {
             $beat = Get-Date
-            Write-GuiGuardLog ("still waiting: idle {0:0} s" -f ([PeelGuard]::IdleMs() / 1000))
+            Write-GuiGuardLog ("still waiting: idle {0:0} s, full screen in front: '{1}'" -f ([PeelGuard]::IdleMs() / 1000), [PeelGuard]::FullScreen())
         }
         Start-Sleep -Milliseconds ([Math]::Min(5000, [Math]::Max(200, $Timeout * 250)))
     }

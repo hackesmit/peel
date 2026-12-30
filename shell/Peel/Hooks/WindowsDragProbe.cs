@@ -12,6 +12,20 @@ internal sealed class WindowsDragProbe : IDragProbe
 {
     private uint _source;
 
+    /// <summary>
+    /// A probe whose code is already compiled: the first call of each method
+    /// costs milliseconds, and it must not be paid inside a hook callback.
+    /// </summary>
+    internal static WindowsDragProbe Warmed()
+    {
+        var probe = new WindowsDragProbe();
+        probe.PrimaryButtonDown();
+        probe.Judge(0, 0);
+        DragJudge.Judge(ThreadSigns.None, ThreadSigns.None, GameSign());
+        probe.NewDrag();
+        return probe;
+    }
+
     public bool PrimaryButtonDown() => Native.LeftButtonDown();
 
     public void NewDrag() => _source = 0;

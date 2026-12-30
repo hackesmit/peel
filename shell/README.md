@@ -121,7 +121,7 @@ drivers, the `review-*` drivers and `install/smoke.ps1`) now dot-sources
 `tests/gui-guard.ps1`:
 
 - **Before driving** it waits for `-IdleSeconds` (default 300) with no user
-  input (`GetLastInputInfo`) and logs the wait; after `-IdleTimeout` it gives up
+  input (`GetLastInputInfo`) and no full screen window in front, and logs the wait; after `-IdleTimeout` it gives up
   as `ABORTED (user busy)`.
 - **While driving** a low level mouse and keyboard hook counts input without
   the injected flag. The first one aborts the run as `ABORTED (user input)`,
