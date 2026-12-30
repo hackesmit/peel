@@ -202,7 +202,7 @@ try {
     # Scenario A: select, hotkey, arrow to the segment, Enter.
     SelectItem $item
     [PeelGuard]::Hotkey()
-    $shown = WaitLog 'keyboard wheel shown at (\d+),(\d+)' 6000
+    $shown = WaitLog 'keyboard wheel shown at (-?\d+),(-?\d+)' 6000
     Check 'hotkey opens the wheel' ($shown -ne $null) "$($shown.Value)"
     if (-not $shown) { throw 'the keyboard wheel never opened' }
 
@@ -259,7 +259,7 @@ try {
     $shownSeen = CountLog 'keyboard wheel shown at'
     SelectItem $item
     [PeelGuard]::Hotkey()
-    $shown = WaitLog 'keyboard wheel shown at (\d+),(\d+)' 6000 ($shownSeen + 1)
+    $shown = WaitLog 'keyboard wheel shown at (-?\d+),(-?\d+)' 6000 ($shownSeen + 1)
     Check 'hotkey opens the wheel again' ($shown -ne $null) "$($shown.Value)"
     WaitLog 'keyboard wheel convert page 0: (.+)' 6000 | Out-Null
     $returnedSeen = CountLog 'keyboard wheel foreground returned to'
@@ -287,7 +287,7 @@ try {
     [PeelGuard]::Hotkey()
     [PeelGuard]::Click()
     L 'clicked Explorer right after the hotkey'
-    $shown = WaitLog 'keyboard wheel shown at (\d+),(\d+)' 6000 ($shownSeen + 1)
+    $shown = WaitLog 'keyboard wheel shown at (-?\d+),(-?\d+)' 6000 ($shownSeen + 1)
     Start-Sleep -Milliseconds 1200
     $visibleAfterClick = (CountLog 'keyboard wheel shown at') -gt (CountLog 'keyboard wheel hidden')
     L ("after the click: shown=$($shown -ne $null) still open=$visibleAfterClick fg=$([In]::FgClass())")
@@ -296,7 +296,7 @@ try {
     if ($item -and [In]::FgClass() -ne 'CabinetWClass') { SelectItem $item }
     $shownSeen = CountLog 'keyboard wheel shown at'
     [PeelGuard]::Hotkey()
-    $again = WaitLog 'keyboard wheel shown at (\d+),(\d+)' 6000 ($shownSeen + 1)
+    $again = WaitLog 'keyboard wheel shown at (-?\d+),(-?\d+)' 6000 ($shownSeen + 1)
     Check 'the hotkey opens the wheel again after a click' ($again -ne $null) "$($again.Value)"
     Check 'no press is ignored' ((CountLog 'ignored') -eq 0) "ignored lines: $(CountLog 'ignored')"
     WaitLog 'keyboard wheel convert page 0: (.+)' 6000 | Out-Null
@@ -312,7 +312,7 @@ try {
     SelectItem $item
     $shownSeen = CountLog 'keyboard wheel shown at'
     [PeelGuard]::Hotkey()
-    $shown = WaitLog 'keyboard wheel shown at (\d+),(\d+)' 6000 ($shownSeen + 1)
+    $shown = WaitLog 'keyboard wheel shown at (-?\d+),(-?\d+)' 6000 ($shownSeen + 1)
     $timedOut = WaitLog 'keyboard wheel hidden \(timeout\)' 14000
     Check 'an idle wheel closes after the timeout' (($shown -ne $null) -and ($timedOut -ne $null)) "$($timedOut.Value)"
 

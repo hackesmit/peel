@@ -208,7 +208,7 @@ function OpenWheels($where, $item, [switch]$OnDesktop) {
         $seen = CountLog 'wheel shown at'
         $pressed = Get-Date
         [PeelGuard]::Tap($modifierKeys[$modifier])
-        $line = WaitLog '(?m)^(\S+) wheel shown at (\d+),(\d+)' 3000 ($seen + 1)
+        $line = WaitLog '(?m)^(\S+) wheel shown at (-?\d+),(-?\d+)' 3000 ($seen + 1)
         Check "$where drag: $modifier opens a wheel" ($line -ne $null) "$($line.Value)"
         if ($line) {
             $null = $times.Add([Math]::Round(([datetime]::ParseExact($line.Groups[1].Value, 'HH:mm:ss.fff', $null).TimeOfDay - $pressed.TimeOfDay).TotalMilliseconds, 1))
