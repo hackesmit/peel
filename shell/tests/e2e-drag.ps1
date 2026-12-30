@@ -224,7 +224,7 @@ try {
     Check 'drag detected' ((WaitLog 'drag start at' 4000) -ne $null) 'hook saw the drag'
 
     [PeelGuard]::Tap($modifierKeys['Shift'])
-    $shown = WaitLog 'wheel shown at (\d+),(\d+)' 4000
+    $shown = WaitLog 'wheel shown at (-?\d+),(-?\d+)' 4000
     Check 'wheel opens on the modifier tap' ($shown -ne $null) "$($shown.Value)"
     if (-not $shown) { throw 'the wheel never opened' }
     $centre = @([int]$shown.Groups[1].Value, [int]$shown.Groups[2].Value)
@@ -318,7 +318,7 @@ try {
     $drawnSeen = CountLog 'wheel convert page 0: '
     StartDragFrom $item
     [PeelGuard]::Tap($modifierKeys['Shift'])
-    $shown = WaitLog 'wheel shown at (\d+),(\d+)' 4000 ($shownSeen + 1)
+    $shown = WaitLog 'wheel shown at (-?\d+),(-?\d+)' 4000 ($shownSeen + 1)
     Check 'wheel opens again' ($shown -ne $null) "$($shown.Value)"
     if ($shown) {
         $centre = @([int]$shown.Groups[1].Value, [int]$shown.Groups[2].Value)
@@ -348,7 +348,7 @@ try {
     StartDragFrom $item
     $shownSeen = CountLog 'wheel shown at'
     [PeelGuard]::Tap($modifierKeys['Shift'])
-    $shown = WaitLog 'wheel shown at (\d+),(\d+)' 4000 ($shownSeen + 1)
+    $shown = WaitLog 'wheel shown at (-?\d+),(-?\d+)' 4000 ($shownSeen + 1)
     if ($shown) { ApproachRing @([int]$shown.Groups[1].Value, [int]$shown.Groups[2].Value) }
     Stop-Process -Id $peelProcess.Id -ErrorAction SilentlyContinue
     Start-Sleep -Milliseconds 600

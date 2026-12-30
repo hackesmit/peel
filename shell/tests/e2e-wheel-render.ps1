@@ -150,7 +150,7 @@ try {
     for ($i = 1; $i -le 14; $i++) { MoveTo ($x + $i * 14) ($y + $i * 7); Start-Sleep -Milliseconds 30 }
 
     [PeelGuard]::Tap([byte]0xA0)
-    $shown = WaitLog 'wheel shown at (\d+),(\d+)' 4000
+    $shown = WaitLog 'wheel shown at (-?\d+),(-?\d+)' 4000
     if (-not $shown) { throw 'the wheel never opened' }
     $centre = @([int]$shown.Groups[1].Value, [int]$shown.Groups[2].Value)
     Jiggle

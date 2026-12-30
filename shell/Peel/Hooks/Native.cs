@@ -395,6 +395,68 @@ internal static class Native
     [DllImport("shcore.dll")]
     private static extern int GetDpiForMonitor(IntPtr monitor, int type, out uint dpiX, out uint dpiY);
 
+    [DllImport("user32.dll")]
+    internal static extern IntPtr GetForegroundWindow();
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool GetClipCursor(out RECT rect);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct CURSORINFO
+    {
+        public int Size;
+        public int Flags;
+        public IntPtr Cursor;
+        public POINT Position;
+    }
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetCursorInfo(ref CURSORINFO info);
+
+    /// <summary>
+    /// Whether the program in front hid the pointer, or null when Windows does
+    /// not say. Flags 0 is hidden; 2 is a pointer Windows itself suppressed
+    /// for touch or pen, which is no sign of a game.
+    /// </summary>
+    internal static bool? CursorHidden()
+    {
+        var info = new CURSORINFO { Size = Marshal.SizeOf<CURSORINFO>() };
+        return GetCursorInfo(ref info) ? info.Flags == 0 : null;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MONITORINFO
+    {
+        public int Size;
+        public RECT Monitor;
+        public RECT Work;
+        public int Flags;
+    }
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint flags);
+
+    [DllImport("user32.dll", EntryPoint = "GetMonitorInfoW")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetMonitorInfo(IntPtr monitor, ref MONITORINFO info);
+
+    /// <summary>The whole rectangle (taskbar included) of the monitor a window is on, or null.</summary>
+    internal static RECT? MonitorRect(IntPtr hwnd)
+    {
+        var info = new MONITORINFO { Size = Marshal.SizeOf<MONITORINFO>() };
+        return GetMonitorInfo(MonitorFromWindow(hwnd, 2 /* MONITOR_DEFAULTTONEAREST */), ref info) ? info.Monitor : null;
+    }
+
+    /// <summary>The rectangle around all monitors, which is what a free pointer is clipped to.</summary>
+    internal static RECT VirtualScreen()
+    {
+        var left = GetSystemMetrics(76);
+        var top = GetSystemMetrics(77);
+        return new RECT { Left = left, Top = top, Right = left + GetSystemMetrics(78), Bottom = top + GetSystemMetrics(79) };
+    }
+
     /// <summary>Scale factor (1.0 at 96 DPI) of the monitor under a screen point.</summary>
     internal static double ScaleForPoint(int x, int y)
     {

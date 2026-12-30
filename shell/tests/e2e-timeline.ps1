@@ -347,7 +347,7 @@ function OpenEditorFrom($source, $label) {
     $shown = CountLog 'wheel shown at'
     $drawn = CountLog 'wheel tool page 0: '
     [PeelGuard]::Tap($VkCtrl)
-    $line = WaitLog 'wheel shown at (\d+),(\d+)' 5000 ($shown + 1)
+    $line = WaitLog 'wheel shown at (-?\d+),(-?\d+)' 5000 ($shown + 1)
     if (-not $line) { throw 'the tools wheel never opened' }
     $centre = @([int]$line.Groups[1].Value, [int]$line.Groups[2].Value)
     ApproachRing $centre

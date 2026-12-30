@@ -91,6 +91,13 @@ internal sealed class KeyboardController
             Log.Write("hotkey pressed while the keyboard wheel is open, reopening");
             Close("hotkey pressed again", restoreFocus: false);
         }
+        else if (WindowsDragProbe.GameSign() is { } sign)
+        {
+            // HotkeyYield lets the chord through before it gets here; this is
+            // for the press that beat it. No wheel and no toast over a game.
+            Log.Write($"hotkey pressed, nothing shown: {sign}");
+            return;
+        }
         var generation = ++_generation;
         _returnTo = foreground;
         _ = OpenAsync(foreground, generation);
@@ -126,6 +133,12 @@ internal sealed class KeyboardController
                 }
                 if (generation != _generation)
                 {
+                    return;
+                }
+                if (WindowsDragProbe.GameSign() is { } sign)
+                {
+                    // The engine took a while and the user went on to a game.
+                    Log.Write($"keyboard wheel not shown: {sign}");
                     return;
                 }
                 if (!options.Ok)

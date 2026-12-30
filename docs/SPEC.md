@@ -19,9 +19,16 @@ no file leaves the PC.
 - The wheel stays open while the drag continues. Drop on a segment to run it;
   release elsewhere or press Esc to cancel. Tapping another modifier switches
   wheels.
+- The wheel opens only on proof of a file drag: Windows reports that OLE holds
+  the mouse capture of the thread the drag began on, noted when the button goes
+  down, so a window that comes over that place later changes nothing. A game, a text selection or
+  a rubber band never gets a wheel, whatever keys are tapped. If Windows does not
+  answer, the wheel opens unless the screen looks like a game (pointer hidden or
+  clipped, or a window that covers the monitor and is not Explorer).
 - Keyboard path: with files selected in Explorer, a global hotkey (default
   Ctrl+Alt+Enter) opens the conversion wheel at the cursor. Arrow keys select,
-  Enter applies, Esc cancels, Ctrl/Alt switch wheels.
+  Enter applies, Esc cancels, Ctrl/Alt switch wheels. Over a game or a full
+  screen window that is not Explorer the hotkey is let through, not swallowed.
 - Output is written next to the source as `<name>.<ext>`, or
   `<name> (<tool>).<ext>` when a tool runs, never overwriting (append ` 2`, ` 3`).
 - Batch: a multi-file drag applies the action to every file. Merge/join/collage

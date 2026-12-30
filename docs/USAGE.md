@@ -19,6 +19,9 @@ To cancel, let go in the middle of the wheel (the normal drop happens), let go
 outside it, or press **Esc**. Tap a different key to switch wheels. When a
 wheel has more entries than fit, the last segment says "More".
 
+The wheel opens only while files are really being dragged. Holding the mouse
+button and pressing these keys in a game, or while you select text, does nothing.
+
 ## File actions
 
 - **Share**: opens the Windows share sheet (Nearby Share, Mail, and the apps
@@ -50,6 +53,9 @@ Select files in Explorer and press **Ctrl+Alt+Enter**. The conversion wheel
 opens at the pointer. Use the **arrow keys** to choose, **Enter** to run and
 **Esc** to close. Press **Ctrl** or **Alt** to switch to the tools or the
 actions wheel.
+
+While a full screen program or a game is in front, Peel lets the shortcut
+through to it and shows nothing.
 
 ## Where the output goes
 
@@ -87,6 +93,9 @@ Changes apply at once, no restart. They are saved in
 
 - **The wheel does not open**: check that Peel is in the tray. If it is not,
   start `%LOCALAPPDATA%\Peel\app\Peel.exe`.
+- **The wheel does not open for one program**: Peel needs a standard Windows
+  file drag. Explorer, the desktop and browsers use one; a few apps do not.
+  Drag the file from Explorer instead.
 - **"another app uses" the shortcut**: pick a different shortcut in Settings.
 - **A format is missing from the wheel**: the engine hides what this PC cannot
   do. In PowerShell, `peel doctor` lists what is missing.

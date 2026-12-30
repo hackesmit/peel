@@ -187,7 +187,7 @@ function DropOnAction($segmentLabel) {
     if (-not (WaitLog 'drag start at' 4000 ($dragSeen + 1))) { return $null }
     Start-Sleep -Milliseconds 200
     [PeelGuard]::Tap($VkAlt)
-    $shown = WaitLog 'wheel shown at (\d+),(\d+)' 4000 ($shownSeen + 1)
+    $shown = WaitLog 'wheel shown at (-?\d+),(-?\d+)' 4000 ($shownSeen + 1)
     if (-not $shown) { return $null }
     $centre = @([int]$shown.Groups[1].Value, [int]$shown.Groups[2].Value)
     ApproachRing $centre
