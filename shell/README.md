@@ -13,7 +13,7 @@ compiles on hqbox.
    callback on George: 0.5 ms, against a budget of 10 ms.
 2. `Hooks/DragStateMachine.cs` turns those events into meaning: left button
    down plus movement past SM_CXDRAG or SM_CYDRAG is a drag, a modifier tap
-   during one asks for a wheel, Escape cancels. It is pure state, so the unit
+   during one asks for a wheel if OLE is running the drag, Escape cancels. It is pure state, so the unit
    tests drive the whole interaction with no mouse.
 3. `Wheel/WheelWindow.xaml.cs` shows a topmost, never activated, per pixel
    transparent window centred on the pointer, which is also an OLE drop target.
@@ -96,6 +96,11 @@ ssh george "powershell -NoProfile -ExecutionPolicy Bypass -File C:\peel-dev\<bra
   wheel, a wheel with more entries than fit, and the page it turns to. A
   developer machine may hold a single conversion, which proves nothing about a
   full ring.
+- `-Test game` puts `game-window.ps1`, a full screen window of our own, in
+  front, holds the button, moves, taps each modifier and presses the shortcut:
+  no Peel window, no lost focus, every key reaches the window. Then real drags
+  from Explorer and the desktop open every wheel, timed. It never starts or
+  touches a real game. `-App <Peel.exe>` tests another build.
 - `-Test editors` opens each image editor from the tools wheel with a real
   drag, drives it with UI Automation, applies, and checks the output pixel by
   pixel or tag by tag, with one screenshot per editor. Pass `-Engine
@@ -281,6 +286,41 @@ cannot leave a tray app behind.
 - Toasts are placed from the primary monitor's work area, so on a multi monitor
   setup with mixed scaling they can land slightly off. The wheel itself is per
   monitor DPI aware.
+
+## Which drags get a wheel: proof, not a guess
+
+A held button, a moving mouse and a tapped Ctrl is also how a shooter is
+played, so the hooks alone cannot tell a drag. `DoDragDrop` can: while it runs,
+the source thread's mouse capture belongs to a hidden OLE window of class
+`CLIPBRDWNDCLASS`, which `GetGUIThreadInfo` reports without a message to, or a
+handle on, the other process.
+
+| Gesture | Capture while it runs |
+| --- | --- |
+| File in Explorer, in front or behind another window | `CLIPBRDWNDCLASS` |
+| File on the desktop | `CLIPBRDWNDCLASS` |
+| Image dragged out of Edge | `CLIPBRDWNDCLASS` |
+| Rubber band in Explorer | the list itself |
+| Text selection in Edge | the browser window |
+
+Measured on Windows 11 on 2026-12-29. The capture appears when the source calls
+DoDragDrop, 1 to 30 ms after the threshold as a rule and up to a second on a
+cold, busy machine, and is gone as soon as Escape ends the drag.
+
+- `Hooks/DragJudge.cs` holds the rule, `Hooks/WindowsDragProbe.cs` the reads.
+  The thread under the point where the button went down is asked, and the
+  foreground thread.
+- A tap that comes before DoDragDrop waits up to 600 ms, checked every 15 ms,
+  and shows nothing meanwhile. With the proof there, nothing waits.
+- If Windows gives no answer for the source thread, the wheel opens unless
+  `Hooks/GameSigns.cs` sees a game: a hidden or clipped pointer, or a window
+  over the whole monitor that is not Explorer. A failed call must not cost a
+  real drag its wheel.
+- The capture does not say what is dragged. Text or a web image still opens a
+  wheel, which leaves as soon as it sees no file paths (below).
+- `Keyboard/HotkeyYield.cs` unregisters the keyboard shortcut over a game, on
+  the press of the chord's first modifier: Windows swallows a registered hotkey
+  even when Peel ignores it.
 
 ## Which drags get a wheel (review round 1)
 

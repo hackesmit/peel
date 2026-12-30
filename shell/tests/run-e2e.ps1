@@ -21,6 +21,10 @@ editors: each image editor, opened from the tools wheel by a real drag, driven
 keyboard: the keyboard path. Select a file in Explorer, press the global hotkey
          (Ctrl+Alt+Enter), drive the highlight with the arrow keys, press Enter,
          and the engine writes the file. No drag, no mouse past the first click.
+game:    a full screen stand in for a game (game-window.ps1, never a real one):
+         hold, move, tap and the shortcut show nothing and swallow nothing, and
+         real Explorer and desktop drags right after open every wheel.
+         -App <Peel.exe> tests another build, such as a copy of the installed one.
 abort-fail, abort-kill: the GUI guard itself (gui-guard.ps1, e2e-drag-abort.ps1).
          A real Explorer drag is held and then the driver throws (fail) or is
          killed by this runner after -TimeoutSeconds of driving (kill, use a
@@ -46,7 +50,7 @@ guessing.
 #>
 param(
     [string]$Root = (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)),
-    [ValidateSet('drag', 'render', 'editors', 'keyboard', 'abort-fail', 'abort-kill')]
+    [ValidateSet('drag', 'render', 'editors', 'keyboard', 'game', 'abort-fail', 'abort-kill')]
     [string]$Test = 'drag',
     [string]$Source = 'sample.txt',
     [string]$Segment = 'MD',
@@ -55,6 +59,8 @@ param(
     # editors only: the peel.exe to test against, when the installed engine is
     # older than the branch. The python beside it runs the pixel checks.
     [string]$Engine = '',
+    # Another build to test instead of this checkout's newest one.
+    [string]$App = '',
     [int]$IdleSeconds = 300,
     [int]$IdleTimeout = 1800
 )
@@ -65,9 +71,20 @@ $ErrorActionPreference = 'Stop'
 # net8.0-windows build would otherwise launch that stale exe silently.
 . (Join-Path $PSScriptRoot 'e2e-hygiene.ps1')
 . (Join-Path $PSScriptRoot 'gui-guard.ps1')
-$app = Find-PeelApp $Root
+# PowerShell names are case insensitive: this is -App, or the newest build.
+if (-not $App) { $App = Find-PeelApp $Root }
 # The abort proofs drag in Explorer only; every other test needs the shell.
 if (-not $app -and $Test -notlike 'abort-*') { throw "build the shell first (dotnet build -c Release): no Peel.exe under shell\Peel\bin\Release\net8.0-windows*" }
+
+if ($Test -in 'render', 'game') {
+    $fakeProject = Join-Path $Root 'shell\tests\FakeEngine'
+    $fake = Join-Path $fakeProject 'bin\Release\net8.0\FakeEngine.exe'
+    if (-not (Test-Path $fake)) {
+        Write-Output 'building the fake engine'
+        & dotnet build $fakeProject -c Release -v q --nologo | Out-Null
+    }
+    $options = Join-Path $Root 'shell\tests\fake-options.json'
+}
 
 if ($Test -eq 'drag') {
     $script = Join-Path $Root 'shell\tests\e2e-drag.ps1'
@@ -86,6 +103,11 @@ elseif ($Test -eq 'keyboard') {
     $dir = 'C:\peel-dev\e2e-keyboard'
     $arguments = '-Dir "{0}" -App "{1}" -Source "{2}" -Segment "{3}" -Expect "{4}"' -f $dir, $app, $Source, $Segment, $Expect
 }
+elseif ($Test -eq 'game') {
+    $script = Join-Path $Root 'shell\tests\e2e-game.ps1'
+    $dir = 'C:\peel-dev\e2e-game'
+    $arguments = '-Dir "{0}" -App "{1}" -Fake "{2}" -Options "{3}"' -f $dir, $app, $fake, $options
+}
 elseif ($Test -like 'abort-*') {
     $script = Join-Path $Root 'shell\tests\e2e-drag-abort.ps1'
     $dir = 'C:\peel-dev\e2e-abort'
@@ -94,13 +116,6 @@ elseif ($Test -like 'abort-*') {
 else {
     $script = Join-Path $Root 'shell\tests\e2e-wheel-render.ps1'
     $dir = 'C:\peel-dev\e2e-render'
-    $fakeProject = Join-Path $Root 'shell\tests\FakeEngine'
-    $fake = Join-Path $fakeProject 'bin\Release\net8.0\FakeEngine.exe'
-    if (-not (Test-Path $fake)) {
-        Write-Output 'building the fake engine'
-        & dotnet build $fakeProject -c Release -v q --nologo | Out-Null
-    }
-    $options = Join-Path $Root 'shell\tests\fake-options.json'
     $arguments = '-Dir "{0}" -App "{1}" -Fake "{2}" -Options "{3}"' -f $dir, $app, $fake, $options
 }
 if (-not (Test-Path $script)) { throw "driver not found: $script" }

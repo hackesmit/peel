@@ -21,12 +21,17 @@ internal sealed class HotkeyListener : IDisposable
 
     private HwndSource? _source;
     private bool _registered;
+    private bool _paused;
+    private volatile bool _yielded;
     private HotkeyChord _chord = HotkeyChord.Default;
 
     /// <summary>Raised on the UI thread when the chord is pressed.</summary>
     internal event Action? Pressed;
 
     internal bool Active => _registered;
+
+    /// <summary>The chord is let through to the program in front. Read from the hook thread.</summary>
+    internal bool Yielded => _yielded;
 
     /// <summary>PEEL_HOTKEY=off turned the hotkey off on purpose; nothing to tell the user.</summary>
     internal bool DisabledByEnvironment { get; private set; }
@@ -48,6 +53,8 @@ internal sealed class HotkeyListener : IDisposable
     internal bool Register(HotkeyChord chord)
     {
         _chord = chord;
+        _paused = false;
+        _yielded = false;
         if (string.Equals(Environment.GetEnvironmentVariable("PEEL_HOTKEY"), "off", StringComparison.OrdinalIgnoreCase))
         {
             Log.Write("PEEL_HOTKEY=off, the keyboard hotkey is disabled");
@@ -132,21 +139,44 @@ internal sealed class HotkeyListener : IDisposable
     /// </summary>
     internal void Pause(bool paused)
     {
+        _paused = paused;
+        Apply();
+    }
+
+    /// <summary>
+    /// Let the chord through while a game is in front (HotkeyYield), and take
+    /// it back after. A registered hotkey is swallowed by Windows whatever
+    /// Peel then does with it, so not acting on it is not enough.
+    /// </summary>
+    internal void Yield(string? gameSign)
+    {
+        if (_yielded == (gameSign is not null) || _source is null)
+        {
+            return;
+        }
+        _yielded = gameSign is not null;
+        Apply();
+        Log.Write(_yielded ? $"keyboard hotkey let through: {gameSign}" : $"keyboard hotkey taken back: {_registered}");
+    }
+
+    private void Apply()
+    {
         if (DisabledByEnvironment || _source is null)
         {
             return;
         }
-        if (paused && _registered)
+        var wanted = !_paused && !_yielded;
+        if (!wanted && _registered)
         {
             KeyboardNative.UnregisterHotKey(_source.Handle, HotkeyId);
             _registered = false;
         }
-        else if (!paused && !_registered)
+        else if (wanted && !_registered)
         {
             _registered = KeyboardNative.RegisterHotKey(_source.Handle, HotkeyId, _chord.ModifierFlags, _chord.Vk);
             if (!_registered)
             {
-                Log.Write($"could not take the {_chord} hotkey back after the settings window");
+                Log.Write($"could not take the {_chord} hotkey back, another app may own it now");
             }
         }
     }

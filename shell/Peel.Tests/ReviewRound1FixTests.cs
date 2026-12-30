@@ -35,7 +35,11 @@ public class ReviewRound1FixTests
 
         public bool PrimaryButtonDown() => Button;
 
-        public string? NotAFileDrag() => Reason;
+        public void NewDrag()
+        {
+        }
+
+        public DragVerdict Judge(int downX, int downY) => new(Reason);
     }
 
     private static DragStateMachine Dragging(Probe probe)

@@ -30,6 +30,7 @@ public partial class App : Application
     private KeyboardWheelWindow? _keyboardWheel;
     private KeyboardController? _keyboard;
     private HotkeyListener? _hotkey;
+    private HotkeyYield? _yield;
     private ToastHost? _toasts;
     private Tray? _tray;
     private EngineClient? _engine;
@@ -115,6 +116,7 @@ public partial class App : Application
             Log.Write("hotkey conflict toast shown");
             jobs.Report(_hotkey.ConflictMessage);
         }
+        _yield = new HotkeyYield(_hooks, _hotkey, Dispatcher);
         SettingsStore.Changed += (before, after) =>
             Dispatcher.BeginInvoke(() => ApplySettings(before, after));
 
@@ -286,6 +288,7 @@ public partial class App : Application
         _hookReport?.Stop();
         _settingsSignal?.Dispose();
         _settingsWindow?.Close();
+        _yield?.Dispose();
         _hotkey?.Dispose();
         _watcher?.Dispose();
         _hooks?.Dispose();

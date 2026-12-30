@@ -1,37 +1,53 @@
-// The real answers for IDragProbe, from Windows.
+// The real answers for IDragProbe and GameSigns, from Windows.
 //
-// Which gestures are not file drags, and how this tells:
-//   * Moving or sizing a window by its title bar or border. Windows runs a
-//     modal move loop for that and flags the thread with GUI_INMOVESIZE, which
-//     GetGUIThreadInfo reads without sending the window a message (so a hung
-//     window cannot stall the hook). Both the foreground thread and the
-//     thread under the pointer are asked.
-//   * Every other non file gesture (text selection, a rubber band, a drag
-//     that carries text or a browser image) cannot be told apart this early.
-//     The wheel handles those itself: it goes away as soon as OLE shows it
-//     data with no file paths, or as soon as the pointer has moved over it
-//     and no OLE drag ever entered it (WheelWindow, ArrivalWatch).
+// Every call here is a read of window state that sends no message to the other
+// program and opens no handle to its process, so a hung window cannot stall
+// the hook thread and a game's anti-cheat sees nothing it would not see from
+// the taskbar. The rules themselves are in DragJudge and GameSigns.
+using System;
 
 namespace Peel.Hooks;
 
 internal sealed class WindowsDragProbe : IDragProbe
 {
+    private uint _source;
+
     public bool PrimaryButtonDown() => Native.LeftButtonDown();
 
-    public string? NotAFileDrag()
+    public void NewDrag() => _source = 0;
+
+    public DragVerdict Judge(int downX, int downY)
     {
-        if (Native.ThreadInfo(0, out var foreground) && (foreground.Flags & Native.GUI_INMOVESIZE) != 0)
+        // The thread that proved a drag stays the one asked until the next
+        // drag: once the wheel is open it can cover the point the drag began at.
+        var thread = _source != 0 ? _source : Native.ThreadAt(downX, downY);
+        var foreground = Read(0);
+        var source = thread == 0 ? ThreadSigns.None : Read(thread);
+        if (source.OleDrag)
         {
-            return $"a window is being moved or sized ({Native.ClassOf(foreground.MoveSize)})";
+            _source = thread;
         }
-        if (Native.GetCursorPos(out var point))
-        {
-            var thread = Native.ThreadAt(point.X, point.Y);
-            if (thread != 0 && Native.ThreadInfo(thread, out var under) && (under.Flags & Native.GUI_INMOVESIZE) != 0)
-            {
-                return $"a window is being moved or sized ({Native.ClassOf(under.MoveSize)})";
-            }
-        }
-        return null;
+        return DragJudge.Judge(foreground, source, source.Answered ? null : GameSign());
+    }
+
+    /// <summary>Null when the screen does not look like a game, else why it does.</summary>
+    internal static string? GameSign() => GameSigns.Find(ReadScreen());
+
+    private static ThreadSigns Read(uint thread) =>
+        Native.ThreadInfo(thread, out var info)
+            ? new ThreadSigns(true, (info.Flags & Native.GUI_INMOVESIZE) != 0, Native.ClassOf(info.Capture))
+            : ThreadSigns.None;
+
+    private static ScreenState ReadScreen()
+    {
+        var window = Native.GetForegroundWindow();
+        Native.RECT? rect = window != IntPtr.Zero && Native.GetWindowRect(window, out var bounds) ? bounds : null;
+        return new ScreenState(
+            Native.ClassOf(window),
+            rect,
+            rect is null ? null : Native.MonitorRect(window),
+            Native.CursorHidden(),
+            Native.GetClipCursor(out var clip) ? clip : null,
+            Native.VirtualScreen());
     }
 }

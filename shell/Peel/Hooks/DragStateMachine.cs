@@ -21,10 +21,16 @@ internal enum DragSignal
     Cancel,
 
     /// <summary>
-    /// A modifier was tapped during a gesture that is not a file drag (a
-    /// window being moved or sized). No wheel; Note says why.
+    /// A modifier was tapped during a gesture that is not a file drag (a game,
+    /// a text selection, a window being moved). No wheel; Note says why.
     /// </summary>
     WheelRefused,
+
+    /// <summary>
+    /// A modifier was tapped and OLE has not started a drag yet. Nothing is
+    /// shown; call Recheck until it answers with something else than None.
+    /// </summary>
+    WheelPending,
 }
 
 internal readonly record struct DragUpdate(DragSignal Signal, int X, int Y, string Modifier = "", string Note = "")
@@ -42,12 +48,22 @@ internal interface IDragProbe
     /// <summary>The physical primary button, not the remembered one.</summary>
     bool PrimaryButtonDown();
 
-    /// <summary>Null for a gesture that may be a file drag, else the reason it is not.</summary>
-    string? NotAFileDrag();
+    /// <summary>A new press of the button: forget what the last drag proved.</summary>
+    void NewDrag();
+
+    /// <summary>Whether the drag that began at this point may have a wheel.</summary>
+    DragVerdict Judge(int downX, int downY);
 }
 
 internal sealed class DragStateMachine
 {
+    /// <summary>
+    /// How long a tap waits for OLE to start the drag. Explorer calls
+    /// DoDragDrop a few milliseconds after the threshold on a warm machine and
+    /// can take several hundred on its first drag.
+    /// </summary>
+    internal const long PendingMs = 600;
+
     private const int VkShift = 0x10;
     private const int VkControl = 0x11;
     private const int VkMenu = 0x12;
@@ -66,6 +82,8 @@ internal sealed class DragStateMachine
     private bool _buttonDown;
     private int _downX;
     private int _downY;
+    private string _pending = string.Empty;
+    private long _pendingUntil;
 
     internal DragStateMachine(int thresholdX, int thresholdY, IDragProbe? probe = null)
     {
@@ -77,6 +95,9 @@ internal sealed class DragStateMachine
 
     internal bool Dragging { get; private set; }
 
+    /// <summary>A tap is waiting for OLE to start the drag: call Recheck.</summary>
+    internal bool Waiting => _pending.Length > 0;
+
     internal DragUpdate OnMouse(MouseHookEvent message)
     {
         switch (message.Message)
@@ -86,12 +107,15 @@ internal sealed class DragStateMachine
                 Dragging = false;
                 _downX = message.X;
                 _downY = message.Y;
+                _pending = string.Empty;
+                _probe?.NewDrag();
                 return DragUpdate.Nothing;
 
             case Native.WM_LBUTTONUP:
                 var wasDragging = Dragging;
                 _buttonDown = false;
                 Dragging = false;
+                _pending = string.Empty;
                 return wasDragging
                     ? new DragUpdate(DragSignal.DragEnded, message.X, message.Y)
                     : DragUpdate.Nothing;
@@ -115,7 +139,8 @@ internal sealed class DragStateMachine
         }
     }
 
-    internal DragUpdate OnKey(KeyHookEvent message)
+    /// <summary><paramref name="nowMs"/> is any steady millisecond clock, the one Recheck is given.</summary>
+    internal DragUpdate OnKey(KeyHookEvent message, long nowMs = 0)
     {
         var down = message.Message is Native.WM_KEYDOWN or Native.WM_SYSKEYDOWN;
         if (!down)
@@ -130,6 +155,7 @@ internal sealed class DragStateMachine
         }
         if (message.VkCode == VkEscape)
         {
+            _pending = string.Empty;
             return new DragUpdate(DragSignal.Cancel, 0, 0);
         }
         var modifier = ModifierName(message.VkCode);
@@ -137,25 +163,52 @@ internal sealed class DragStateMachine
         {
             return DragUpdate.Nothing;
         }
-        if (_probe is not null)
+        _pendingUntil = nowMs + PendingMs;
+        return Ask(modifier, nowMs);
+    }
+
+    /// <summary>
+    /// Ask again about a tap that answered WheelPending. None while it is
+    /// still open or when there is no such tap.
+    /// </summary>
+    internal DragUpdate Recheck(long nowMs)
+    {
+        if (_pending.Length == 0)
         {
-            // A button up the hook never saw (released over an elevated
-            // window, Win+L, a UAC prompt) leaves Dragging true. Ask Windows
-            // for the physical button before opening anything, and end the
-            // stale drag if it is up.
-            if (!_probe.PrimaryButtonDown())
-            {
-                _buttonDown = false;
-                Dragging = false;
-                return new DragUpdate(DragSignal.DragEnded, 0, 0, modifier, "the button is up, a button up was missed");
-            }
-            var reason = _probe.NotAFileDrag();
-            if (reason is not null)
-            {
-                return new DragUpdate(DragSignal.WheelRefused, 0, 0, modifier, reason);
-            }
+            return DragUpdate.Nothing;
         }
-        return new DragUpdate(DragSignal.WheelRequested, 0, 0, modifier);
+        var update = Ask(_pending, nowMs);
+        return update.Signal == DragSignal.WheelPending ? DragUpdate.Nothing : update;
+    }
+
+    private DragUpdate Ask(string modifier, long nowMs)
+    {
+        _pending = string.Empty;
+        if (_probe is null)
+        {
+            return new DragUpdate(DragSignal.WheelRequested, 0, 0, modifier);
+        }
+        // A button up the hook never saw (released over an elevated window,
+        // Win+L, a UAC prompt) leaves Dragging true. Ask Windows for the
+        // physical button before opening anything, and end the stale drag if
+        // it is up.
+        if (!_probe.PrimaryButtonDown())
+        {
+            _buttonDown = false;
+            Dragging = false;
+            return new DragUpdate(DragSignal.DragEnded, 0, 0, modifier, "the button is up, a button up was missed");
+        }
+        var verdict = _probe.Judge(_downX, _downY);
+        if (verdict.Reason is null)
+        {
+            return new DragUpdate(DragSignal.WheelRequested, 0, 0, modifier);
+        }
+        if (verdict.MayStillStart && nowMs < _pendingUntil)
+        {
+            _pending = modifier;
+            return new DragUpdate(DragSignal.WheelPending, 0, 0, modifier, verdict.Reason);
+        }
+        return new DragUpdate(DragSignal.WheelRefused, 0, 0, modifier, verdict.Reason);
     }
 
     /// <summary>
