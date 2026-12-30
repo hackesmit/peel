@@ -10,7 +10,25 @@ namespace Peel.Hooks;
 
 internal sealed class WindowsDragProbe : IDragProbe
 {
+    private readonly Func<int, int, uint> _threadAt;
+    private readonly Func<uint, ThreadSigns> _read;
+    private readonly Func<string?> _gameSign;
+
+    /// <summary>The thread the button went down on, or 0 when Windows did not say.</summary>
     private uint _source;
+
+    internal WindowsDragProbe()
+        : this(Native.ThreadAt, Read, GameSign)
+    {
+    }
+
+    /// <summary>For the tests: the same logic over a desktop that is not there.</summary>
+    internal WindowsDragProbe(Func<int, int, uint> threadAt, Func<uint, ThreadSigns> read, Func<string?> gameSign)
+    {
+        _threadAt = threadAt;
+        _read = read;
+        _gameSign = gameSign;
+    }
 
     /// <summary>
     /// A probe whose code is already compiled: the first call of each method
@@ -20,28 +38,23 @@ internal sealed class WindowsDragProbe : IDragProbe
     {
         var probe = new WindowsDragProbe();
         probe.PrimaryButtonDown();
-        probe.Judge(0, 0);
+        probe.NewDrag(0, 0);
+        probe.Judge();
         DragJudge.Judge(ThreadSigns.None, ThreadSigns.None, GameSign());
-        probe.NewDrag();
         return probe;
     }
 
     public bool PrimaryButtonDown() => Native.LeftButtonDown();
 
-    public void NewDrag() => _source = 0;
+    public void NewDrag(int downX, int downY) => _source = _threadAt(downX, downY);
 
-    public DragVerdict Judge(int downX, int downY)
+    public DragVerdict Judge()
     {
-        // The thread that proved a drag stays the one asked until the next
-        // drag: once the wheel is open it can cover the point the drag began at.
-        var thread = _source != 0 ? _source : Native.ThreadAt(downX, downY);
-        var foreground = Read(0);
-        var source = thread == 0 ? ThreadSigns.None : Read(thread);
-        if (source.OleDrag)
-        {
-            _source = thread;
-        }
-        return DragJudge.Judge(foreground, source, source.Answered ? null : GameSign());
+        // Never look at the point again: the wheel, or a window the drag
+        // brought to the front, can cover it by now.
+        var foreground = _read(0);
+        var source = _source == 0 ? ThreadSigns.None : _read(_source);
+        return DragJudge.Judge(foreground, source, source.Answered ? null : _gameSign());
     }
 
     /// <summary>Null when the screen does not look like a game, else why it does.</summary>

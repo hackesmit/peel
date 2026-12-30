@@ -20,7 +20,8 @@ no file leaves the PC.
   release elsewhere or press Esc to cancel. Tapping another modifier switches
   wheels.
 - The wheel opens only on proof of a file drag: Windows reports that OLE holds
-  the mouse capture of the thread the drag began on. A game, a text selection or
+  the mouse capture of the thread the drag began on, noted when the button goes
+  down, so a window that comes over that place later changes nothing. A game, a text selection or
   a rubber band never gets a wheel, whatever keys are tapped. If Windows does not
   answer, the wheel opens unless the screen looks like a game (pointer hidden or
   clipped, or a window that covers the monitor and is not Explorer).

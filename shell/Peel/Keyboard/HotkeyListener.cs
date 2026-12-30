@@ -19,18 +19,40 @@ internal sealed class HotkeyListener : IDisposable
     private static readonly IntPtr HwndMessage = new(-3);
     private const int HotkeyId = 0x7E51; // "PEEL" is taken; any app-unique id does.
 
+    private readonly Func<IntPtr, HotkeyChord, bool> _take;
+    private readonly Action<IntPtr> _release;
     private HwndSource? _source;
     private bool _registered;
     private bool _paused;
     private volatile bool _yielded;
+
+    /// <summary>Taking the chord back failed and was logged; key repeats must not log it again.</summary>
+    private bool _retrying;
     private HotkeyChord _chord = HotkeyChord.Default;
+
+    internal HotkeyListener()
+        : this(
+            (window, chord) => KeyboardNative.RegisterHotKey(window, HotkeyId, chord.ModifierFlags, chord.Vk),
+            window => KeyboardNative.UnregisterHotKey(window, HotkeyId))
+    {
+    }
+
+    /// <summary>For the tests: the Windows registration can be made to fail.</summary>
+    internal HotkeyListener(Func<IntPtr, HotkeyChord, bool> take, Action<IntPtr> release)
+    {
+        _take = take;
+        _release = release;
+    }
 
     /// <summary>Raised on the UI thread when the chord is pressed.</summary>
     internal event Action? Pressed;
 
     internal bool Active => _registered;
 
-    /// <summary>The chord is let through to the program in front. Read from the hook thread.</summary>
+    /// <summary>
+    /// The chord is let through to the program in front, or could not be taken
+    /// back yet. Read from the hook thread.
+    /// </summary>
     internal bool Yielded => _yielded;
 
     /// <summary>PEEL_HOTKEY=off turned the hotkey off on purpose; nothing to tell the user.</summary>
@@ -55,6 +77,7 @@ internal sealed class HotkeyListener : IDisposable
         _chord = chord;
         _paused = false;
         _yielded = false;
+        _retrying = false;
         if (string.Equals(Environment.GetEnvironmentVariable("PEEL_HOTKEY"), "off", StringComparison.OrdinalIgnoreCase))
         {
             Log.Write("PEEL_HOTKEY=off, the keyboard hotkey is disabled");
@@ -71,7 +94,7 @@ internal sealed class HotkeyListener : IDisposable
             _source = new HwndSource(parameters);
             _source.AddHook(WndProc);
 
-            _registered = KeyboardNative.RegisterHotKey(_source.Handle, HotkeyId, chord.ModifierFlags, chord.Vk);
+            _registered = _take(_source.Handle, chord);
             if (!_registered)
             {
                 Log.Write($"could not register the {chord} hotkey (another app may own it); Peel runs without it");
@@ -146,7 +169,9 @@ internal sealed class HotkeyListener : IDisposable
     /// <summary>
     /// Let the chord through while a game is in front (HotkeyYield), and take
     /// it back after. A registered hotkey is swallowed by Windows whatever
-    /// Peel then does with it, so not acting on it is not enough.
+    /// Peel then does with it, so not acting on it is not enough. When Windows
+    /// refuses to give it back, Yielded stays true, so the next modifier press
+    /// asks again.
     /// </summary>
     internal void Yield(string? gameSign)
     {
@@ -156,7 +181,20 @@ internal sealed class HotkeyListener : IDisposable
         }
         _yielded = gameSign is not null;
         Apply();
-        Log.Write(_yielded ? $"keyboard hotkey let through: {gameSign}" : $"keyboard hotkey taken back: {_registered}");
+        if (_yielded)
+        {
+            _retrying = false;
+            Log.Write($"keyboard hotkey let through: {gameSign}");
+            return;
+        }
+        if (!_registered && !_paused)
+        {
+            _yielded = true;
+            _retrying = true;
+            return;
+        }
+        _retrying = false;
+        Log.Write($"keyboard hotkey taken back: {_registered}");
     }
 
     private void Apply()
@@ -168,13 +206,13 @@ internal sealed class HotkeyListener : IDisposable
         var wanted = !_paused && !_yielded;
         if (!wanted && _registered)
         {
-            KeyboardNative.UnregisterHotKey(_source.Handle, HotkeyId);
+            _release(_source.Handle);
             _registered = false;
         }
         else if (wanted && !_registered)
         {
-            _registered = KeyboardNative.RegisterHotKey(_source.Handle, HotkeyId, _chord.ModifierFlags, _chord.Vk);
-            if (!_registered)
+            _registered = _take(_source.Handle, _chord);
+            if (!_registered && !_retrying)
             {
                 Log.Write($"could not take the {_chord} hotkey back, another app may own it now");
             }
@@ -187,7 +225,7 @@ internal sealed class HotkeyListener : IDisposable
         {
             if (_registered)
             {
-                KeyboardNative.UnregisterHotKey(_source.Handle, HotkeyId);
+                _release(_source.Handle);
                 _registered = false;
             }
             _source.RemoveHook(WndProc);

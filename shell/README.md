@@ -99,7 +99,8 @@ ssh george "powershell -NoProfile -ExecutionPolicy Bypass -File C:\peel-dev\<bra
 - `-Test game` puts `game-window.ps1`, a full screen window of our own, in
   front, holds the button, moves, taps each modifier and presses the shortcut:
   no Peel window, no lost focus, every key reaches the window. Then real drags
-  from Explorer and the desktop open every wheel, timed. It never starts or
+  from Explorer and the desktop open every wheel, timed, also when another
+  window came over the place the drag began. It never starts or
   touches a real game. `-App <Peel.exe>` tests another build.
 - `-Test editors` opens each image editor from the tools wheel with a real
   drag, drives it with UI Automation, applies, and checks the output pixel by
@@ -309,8 +310,9 @@ DoDragDrop, 1 to 30 ms after the threshold as a rule and up to a second on a
 cold, busy machine, and is gone as soon as Escape ends the drag.
 
 - `Hooks/DragJudge.cs` holds the rule, `Hooks/WindowsDragProbe.cs` the reads.
-  The thread under the point where the button went down is asked, and the
-  foreground thread.
+  The foreground thread is asked, and the thread the button went down on. That
+  one is noted at the press: later in the drag another window can cover the
+  point, for example after hovering its taskbar button.
 - A tap that comes before DoDragDrop waits up to 600 ms, checked every 15 ms,
   and shows nothing meanwhile. With the proof there, nothing waits.
 - If Windows gives no answer for the source thread, the wheel opens unless
@@ -321,7 +323,8 @@ cold, busy machine, and is gone as soon as Escape ends the drag.
   wheel, which leaves as soon as it sees no file paths (below).
 - `Keyboard/HotkeyYield.cs` unregisters the keyboard shortcut over a game, on
   the press of the chord's first modifier: Windows swallows a registered hotkey
-  even when Peel ignores it.
+  even when Peel ignores it. If it cannot be registered again after the game,
+  the next modifier press tries once more.
 
 ## Which drags get a wheel (review round 1)
 

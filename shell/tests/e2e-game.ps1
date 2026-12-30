@@ -8,6 +8,8 @@ and Alt are tapped, then the keyboard shortcut is pressed. Peel must show no
 window, take no focus, and the game must receive every key, the chord too.
 Part 2, right after: a real drag from Explorer and one from the desktop open
 each of the three wheels, and the time from the tap to the wheel is measured.
+One more Explorer drag hovers a taskbar button until that window is in front and
+over the place the drag began, and must open every wheel too.
 
 -Part game or -Part drag runs one of the two.
 #>
@@ -135,6 +137,7 @@ function StartDragFrom($item, [switch]$OnDesktop) {
     $r = $item.Current.BoundingRectangle
     $x = [int]($r.X + [Math]::Min(24, $r.Width / 2)); $y = [int]($r.Y + [Math]::Min(24, $r.Height / 2))
     L "grab at $x,$y"
+    $script:grab = @($x, $y)
     if (-not $OnDesktop -and -not (Confirm-GrabPoint $item $x $y)) { throw "another window stays over the item at $x,$y" }
     [void][PeelGuard]::Place($x, $y); Start-Sleep -Milliseconds 250
     MoveTo $x $y; Start-Sleep -Milliseconds 120
@@ -201,9 +204,34 @@ function PlayGame($mode) {
     }
 }
 
+# Mid drag: hover the taskbar button of the cover window until Windows brings
+# it to the front, then move over it, as a person dragging to another app does.
+function HoverCoverToFront($handle, $grab) {
+    $class = New-Object System.Windows.Automation.PropertyCondition(
+        [System.Windows.Automation.AutomationElement]::ClassNameProperty, 'Shell_TrayWnd')
+    $isButton = New-Object System.Windows.Automation.PropertyCondition(
+        [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
+        [System.Windows.Automation.ControlType]::Button)
+    $tray = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst([System.Windows.Automation.TreeScope]::Children, $class)
+    $buttons = @($tray.FindAll([System.Windows.Automation.TreeScope]::Descendants, $isButton))
+    # A grouped button can carry the name of the program instead of the window.
+    $button = @($buttons | Where-Object { $_.Current.Name -like '*PeelFakeGame*' }) + @($buttons | Where-Object { $_.Current.Name -like '*PowerShell*' }) | Select-Object -First 1
+    if (-not $button) { throw 'the cover window has no taskbar button' }
+    $r = $button.Current.BoundingRectangle
+    $x = [int]($r.X + $r.Width / 2); $y = [int]($r.Y + $r.Height / 2)
+    GlideTo $x $y 12
+    for ($i = 0; $i -lt 40 -and [In]::GetForegroundWindow().ToInt64() -ne $handle; $i++) { MoveTo ($x + ($i % 2)) $y; Start-Sleep -Milliseconds 80 }
+    $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+    GlideTo ($screen.X + 700) ($screen.Y + 400) 10
+    Wait-Gui 300
+    $front = [In]::GetForegroundWindow().ToInt64(); $over = [PeelGuard]::RootAt($grab[0], $grab[1])
+    Check 'covered drag: another window is in front and over the grab point' (($front -eq $handle) -and ($over -eq $handle)) "cover $handle, in front $front, at the grab point $over"
+}
+
 # Every wheel in one drag, twice round, timed from the key press to the wheel.
-function OpenWheels($where, $item, [switch]$OnDesktop) {
+function OpenWheels($where, $item, [switch]$OnDesktop, [long]$Cover = 0) {
     StartDragFrom $item -OnDesktop:$OnDesktop
+    if ($Cover) { HoverCoverToFront $Cover $script:grab }
     foreach ($modifier in ($modifiers + $modifiers)) {
         $seen = CountLog 'wheel shown at'
         $pressed = Get-Date
@@ -234,7 +262,7 @@ try {
     $env:PEEL_CLI = $Fake
     $env:PEEL_FAKE_OPTIONS = $Options
     $env:PEEL_LOG = $peelLog
-    $env:PEEL_EXIT_AFTER = '240'
+    $env:PEEL_EXIT_AFTER = '300'
     $peelProcess = Start-Process $App -PassThru
     Check 'app starts' ((WaitLog 'hooks installed mouse=True keyboard=True' 15000) -ne $null) $App
     Check 'registry preloads' ((WaitLog 'registry preloaded' 20000) -ne $null) 'registry preloaded in the log'
@@ -249,6 +277,26 @@ try {
         $item = FindItem $Source
         if (-not $item) { throw "$Source is not visible in Explorer" }
         OpenWheels 'Explorer' $item
+        CloseTestExplorer
+
+        $coverLog = Join-Path $Dir 'game-cover.log'
+        $coverProcess = Start-Process powershell.exe -WindowStyle Hidden -PassThru -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass',
+            '-File', "`"$(Join-Path $PSScriptRoot 'game-window.ps1')`"", '-Log', "`"$coverLog`"", '-Mode', 'cover')
+        try {
+            $deadline = (Get-Date).AddSeconds(20)
+            while ((Hits $coverLog ' ready ') -eq 0 -and (Get-Date) -lt $deadline) { Wait-Gui 100 }
+            $cover = [long]((Select-String -LiteralPath $coverLog -Pattern ' ready (\d+)').Matches[0].Groups[1].Value)
+            # Explorer opens after the cover, so it starts in front of it.
+            Start-Process explorer.exe $test | Out-Null
+            Wait-Gui 3000
+            $item = FindItem $Source
+            if (-not $item) { throw "$Source is not visible in Explorer" }
+            OpenWheels 'covered' $item -Cover $cover
+        }
+        finally {
+            Set-Content "$coverLog.stop" ''
+            if (-not $coverProcess.WaitForExit(5000)) { Stop-Process -Id $coverProcess.Id -Force -ErrorAction SilentlyContinue }
+        }
         CloseTestExplorer
 
         Set-Content -Path $deskFile -Value 'Peel game test' -Encoding UTF8

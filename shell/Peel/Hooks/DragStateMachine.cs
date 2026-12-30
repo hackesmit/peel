@@ -39,8 +39,8 @@ internal readonly record struct DragUpdate(DragSignal Signal, int X, int Y, stri
 }
 
 /// <summary>
-/// What the state machine asks Windows at the moment a modifier is tapped,
-/// behind an interface so the tests can answer instead. Called on the hook
+/// What the state machine asks Windows when the button goes down and when a
+/// modifier is tapped, behind an interface so the tests can answer instead. Called on the hook
 /// thread: every answer must be a cheap call that sends no window message.
 /// </summary>
 internal interface IDragProbe
@@ -48,11 +48,14 @@ internal interface IDragProbe
     /// <summary>The physical primary button, not the remembered one.</summary>
     bool PrimaryButtonDown();
 
-    /// <summary>A new press of the button: forget what the last drag proved.</summary>
-    void NewDrag();
+    /// <summary>
+    /// The button went down here. Remember what is under it now: later another
+    /// window can cover the point (a taskbar hover brings one to the front).
+    /// </summary>
+    void NewDrag(int downX, int downY);
 
-    /// <summary>Whether the drag that began at this point may have a wheel.</summary>
-    DragVerdict Judge(int downX, int downY);
+    /// <summary>Whether the drag that began at the last NewDrag may have a wheel.</summary>
+    DragVerdict Judge();
 }
 
 internal sealed class DragStateMachine
@@ -108,7 +111,7 @@ internal sealed class DragStateMachine
                 _downX = message.X;
                 _downY = message.Y;
                 _pending = string.Empty;
-                _probe?.NewDrag();
+                _probe?.NewDrag(message.X, message.Y);
                 return DragUpdate.Nothing;
 
             case Native.WM_LBUTTONUP:
@@ -198,7 +201,7 @@ internal sealed class DragStateMachine
             Dragging = false;
             return new DragUpdate(DragSignal.DragEnded, 0, 0, modifier, "the button is up, a button up was missed");
         }
-        var verdict = _probe.Judge(_downX, _downY);
+        var verdict = _probe.Judge();
         if (verdict.Reason is null)
         {
             return new DragUpdate(DragSignal.WheelRequested, 0, 0, modifier);

@@ -46,9 +46,9 @@ public class GameTests
 
         public bool PrimaryButtonDown() => Button;
 
-        public void NewDrag() => Drags++;
+        public void NewDrag(int downX, int downY) => Drags++;
 
-        public DragVerdict Judge(int downX, int downY) =>
+        public DragVerdict Judge() =>
             DragJudge.Judge(Foreground, Source, GameSigns.Find(Screen));
     }
 
